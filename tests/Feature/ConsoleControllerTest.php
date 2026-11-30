@@ -28,7 +28,21 @@ class ConsoleControllerTest extends TestCase
             ->get('/')
             ->assertOk()
             ->assertSee('PHP-консоль')
-            ->assertSee('Выполнить');
+            ->assertSee('Выполнить')
+            ->assertSee('Скопировать код')
+            ->assertSee('Скопировать код и вывод');
+    }
+
+    public function test_login_page_has_register_button_and_register_page_shows_password_hint(): void
+    {
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee('/register')
+            ->assertSee('Регистрация');
+
+        $this->get('/register')
+            ->assertOk()
+            ->assertSee('Минимальная длина пароля — 8 символов');
     }
 
     public function test_authenticated_user_can_execute_php_code_and_get_json_result(): void

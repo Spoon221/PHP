@@ -43,5 +43,14 @@
                 {{ __('Log in') }}
             </x-primary-button>
         </div>
+
+        @if (Route::has('register'))
+            <div class="mt-6 pt-4 border-t border-gray-200 flex items-center justify-between">
+                <span class="text-sm text-gray-600">Нет аккаунта?</span>
+                <a href="{{ route('register') }}" class="inline-flex items-center px-4 py-2 bg-white border border-gray-300 rounded-md font-semibold text-xs text-gray-700 uppercase tracking-widest shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150">
+                    Регистрация
+                </a>
+            </div>
+        @endif
     </form>
 </x-guest-layout>

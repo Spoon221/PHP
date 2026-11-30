@@ -15,13 +15,22 @@
             <!-- Code Editor Card -->
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <form id="console-form" class="space-y-4">
-                    <div class="flex items-center justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
                         <label for="code" class="block text-sm font-medium text-gray-700">
                             PHP-код
                         </label>
-                        <span id="char-counter" class="text-xs text-gray-500">
-                            0 / {{ config('executor.max_code_length', 10000) }} символов
-                        </span>
+                        <div class="flex items-center gap-3">
+                            <span id="char-counter" class="text-xs text-gray-500">
+                                0 / {{ config('executor.max_code_length', 10000) }} символов
+                            </span>
+                            <button
+                                id="copy-code-btn"
+                                type="button"
+                                class="inline-flex items-center px-3 py-1.5 bg-white border border-gray-300 rounded-md text-xs font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 transition"
+                            >
+                                Скопировать код
+                            </button>
+                        </div>
                     </div>
 
                     <textarea
@@ -73,6 +82,23 @@ echo "PHP version: " . PHP_VERSION . "\n";</textarea>
                 </div>
 
                 <div id="result-output" class="hidden space-y-4">
+                    <div class="flex flex-wrap items-center justify-end gap-2">
+                        <button
+                            id="copy-output-btn"
+                            type="button"
+                            class="inline-flex items-center px-3 py-1.5 bg-white border border-gray-300 rounded-md text-xs font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 transition"
+                        >
+                            Скопировать вывод
+                        </button>
+                        <button
+                            id="copy-all-btn"
+                            type="button"
+                            class="inline-flex items-center px-3 py-1.5 bg-indigo-50 border border-indigo-200 rounded-md text-xs font-medium text-indigo-700 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 transition"
+                        >
+                            Скопировать код и вывод
+                        </button>
+                    </div>
+
                     <div>
                         <div class="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">stdout</div>
                         <pre id="stdout-pre" class="bg-slate-900 text-emerald-300 font-mono text-sm p-4 rounded-md overflow-x-auto whitespace-pre-wrap break-words min-h-[3rem]"></pre>
@@ -105,10 +131,79 @@ echo "PHP version: " . PHP_VERSION . "\n";</textarea>
             const stdoutPre = document.getElementById('stdout-pre');
             const stderrWrapper = document.getElementById('stderr-wrapper');
             const stderrPre = document.getElementById('stderr-pre');
+            const copyCodeBtn = document.getElementById('copy-code-btn');
+            const copyOutputBtn = document.getElementById('copy-output-btn');
+            const copyAllBtn = document.getElementById('copy-all-btn');
             const maxLen = {{ (int) config('executor.max_code_length', 10000) }};
             const executeUrl = @json(route('console.execute'));
             const historyBaseUrl = @json(url('/history'));
             const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+
+            let lastRun = null;
+
+            async function copyText(text, btn) {
+                const originalLabel = btn.dataset.originalLabel || btn.textContent.trim();
+                btn.dataset.originalLabel = originalLabel;
+
+                try {
+                    if (navigator.clipboard && window.isSecureContext) {
+                        await navigator.clipboard.writeText(text);
+                    } else {
+                        const tmp = document.createElement('textarea');
+                        tmp.value = text;
+                        tmp.style.position = 'fixed';
+                        tmp.style.opacity = '0';
+                        document.body.appendChild(tmp);
+                        tmp.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(tmp);
+                    }
+
+                    btn.textContent = 'Скопировано!';
+                    setTimeout(() => {
+                        btn.textContent = originalLabel;
+                    }, 1500);
+                } catch (err) {
+                    btn.textContent = 'Ошибка копирования';
+                    setTimeout(() => {
+                        btn.textContent = originalLabel;
+                    }, 1500);
+                }
+            }
+
+            copyCodeBtn.addEventListener('click', () => {
+                copyText(codeInput.value, copyCodeBtn);
+            });
+
+            copyOutputBtn.addEventListener('click', () => {
+                if (!lastRun) return;
+                const parts = [];
+                if (lastRun.stdout !== '') {
+                    parts.push(lastRun.stdout);
+                }
+                if (lastRun.stderr !== '') {
+                    parts.push('--- stderr ---\n' + lastRun.stderr);
+                }
+                copyText(parts.join('\n') || '(пустой вывод)', copyOutputBtn);
+            });
+
+            copyAllBtn.addEventListener('click', () => {
+                if (!lastRun) return;
+                const lines = [
+                    '=== PHP-код ===',
+                    lastRun.code,
+                    '',
+                    '=== Результат терминала ===',
+                    `Exit code: ${lastRun.exit_code} | Время: ${lastRun.duration_ms} мс | Среда: ${lastRun.php_version}`,
+                    '',
+                    '--- stdout ---',
+                    lastRun.stdout !== '' ? lastRun.stdout : '(пустой вывод)',
+                ];
+                if (lastRun.stderr !== '') {
+                    lines.push('', '--- stderr ---', lastRun.stderr);
+                }
+                copyText(lines.join('\n'), copyAllBtn);
+            });
 
             function updateCounter() {
                 charCounter.textContent = `${codeInput.value.length} / ${maxLen} символов`;
@@ -158,6 +253,15 @@ echo "PHP version: " . PHP_VERSION . "\n";</textarea>
                         errorBox.classList.remove('hidden');
                         return;
                     }
+
+                    lastRun = {
+                        code: codeInput.value,
+                        stdout: data.stdout ?? '',
+                        stderr: data.stderr ?? '',
+                        exit_code: data.exit_code,
+                        duration_ms: data.duration_ms,
+                        php_version: data.php_version,
+                    };
 
                     resultPlaceholder.classList.add('hidden');
                     resultOutput.classList.remove('hidden');
