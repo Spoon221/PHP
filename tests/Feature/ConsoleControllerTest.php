@@ -30,7 +30,40 @@ class ConsoleControllerTest extends TestCase
             ->assertSee('PHP-консоль')
             ->assertSee('Выполнить')
             ->assertSee('Скопировать код')
-            ->assertSee('Скопировать код и вывод');
+            ->assertSee('Скопировать ссылку')
+            ->assertDontSee('Скопировать вывод')
+            ->assertDontSee('Скопировать код и вывод');
+    }
+
+    public function test_execution_generates_unique_public_share_url_accessible_without_auth(): void
+    {
+        $user = User::factory()->create();
+
+        $first = $this->actingAs($user)
+            ->postJson('/execute', ['code' => '<?php echo "first run";'])
+            ->assertOk();
+
+        $second = $this->actingAs($user)
+            ->postJson('/execute', ['code' => '<?php echo "second run";'])
+            ->assertOk();
+
+        $firstUrl = $first->json('share_url');
+        $secondUrl = $second->json('share_url');
+
+        $this->assertNotEmpty($firstUrl);
+        $this->assertNotEmpty($secondUrl);
+        $this->assertNotSame($firstUrl, $secondUrl);
+
+        // Logout and verify public access without authentication
+        auth()->logout();
+
+        $this->get($firstUrl)
+            ->assertOk()
+            ->assertSee('first run')
+            ->assertSee('Публичная ссылка');
+
+        $this->get('/share/non-existent-token')
+            ->assertNotFound();
     }
 
     public function test_login_page_has_register_button_and_register_page_shows_password_hint(): void

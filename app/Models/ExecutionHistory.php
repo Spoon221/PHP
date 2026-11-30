@@ -6,6 +6,7 @@ use Database\Factories\ExecutionHistoryFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class ExecutionHistory extends Model
 {
@@ -14,6 +15,7 @@ class ExecutionHistory extends Model
 
     protected $fillable = [
         'user_id',
+        'share_token',
         'code',
         'stdout',
         'stderr',
@@ -22,6 +24,15 @@ class ExecutionHistory extends Model
         'timed_out',
         'php_version',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (ExecutionHistory $history): void {
+            if (empty($history->share_token)) {
+                $history->share_token = (string) Str::uuid();
+            }
+        });
+    }
 
     /**
      * @return array<string, string>

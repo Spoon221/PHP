@@ -82,20 +82,23 @@ echo "PHP version: " . PHP_VERSION . "\n";</textarea>
                 </div>
 
                 <div id="result-output" class="hidden space-y-4">
-                    <div class="flex flex-wrap items-center justify-end gap-2">
+                    <div id="share-bar" class="hidden flex flex-wrap items-center justify-between gap-3 rounded-md bg-indigo-50 border border-indigo-200 p-3">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <span class="text-xs font-semibold uppercase tracking-wider text-indigo-700 shrink-0">Публичная ссылка:</span>
+                            <a
+                                id="share-url-link"
+                                href="#"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="font-mono text-xs text-indigo-700 hover:text-indigo-900 underline truncate"
+                            ></a>
+                        </div>
                         <button
-                            id="copy-output-btn"
+                            id="copy-share-url-btn"
                             type="button"
-                            class="inline-flex items-center px-3 py-1.5 bg-white border border-gray-300 rounded-md text-xs font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 transition"
+                            class="inline-flex items-center px-3 py-1.5 bg-indigo-600 text-white rounded-md text-xs font-medium hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 transition shrink-0"
                         >
-                            Скопировать вывод
-                        </button>
-                        <button
-                            id="copy-all-btn"
-                            type="button"
-                            class="inline-flex items-center px-3 py-1.5 bg-indigo-50 border border-indigo-200 rounded-md text-xs font-medium text-indigo-700 hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1 transition"
-                        >
-                            Скопировать код и вывод
+                            Скопировать ссылку
                         </button>
                     </div>
 
@@ -132,14 +135,15 @@ echo "PHP version: " . PHP_VERSION . "\n";</textarea>
             const stderrWrapper = document.getElementById('stderr-wrapper');
             const stderrPre = document.getElementById('stderr-pre');
             const copyCodeBtn = document.getElementById('copy-code-btn');
-            const copyOutputBtn = document.getElementById('copy-output-btn');
-            const copyAllBtn = document.getElementById('copy-all-btn');
+            const shareBar = document.getElementById('share-bar');
+            const shareUrlLink = document.getElementById('share-url-link');
+            const copyShareUrlBtn = document.getElementById('copy-share-url-btn');
             const maxLen = {{ (int) config('executor.max_code_length', 10000) }};
             const executeUrl = @json(route('console.execute'));
             const historyBaseUrl = @json(url('/history'));
             const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
 
-            let lastRun = null;
+            let lastShareUrl = '';
 
             async function copyText(text, btn) {
                 const originalLabel = btn.dataset.originalLabel || btn.textContent.trim();
@@ -175,34 +179,9 @@ echo "PHP version: " . PHP_VERSION . "\n";</textarea>
                 copyText(codeInput.value, copyCodeBtn);
             });
 
-            copyOutputBtn.addEventListener('click', () => {
-                if (!lastRun) return;
-                const parts = [];
-                if (lastRun.stdout !== '') {
-                    parts.push(lastRun.stdout);
-                }
-                if (lastRun.stderr !== '') {
-                    parts.push('--- stderr ---\n' + lastRun.stderr);
-                }
-                copyText(parts.join('\n') || '(пустой вывод)', copyOutputBtn);
-            });
-
-            copyAllBtn.addEventListener('click', () => {
-                if (!lastRun) return;
-                const lines = [
-                    '=== PHP-код ===',
-                    lastRun.code,
-                    '',
-                    '=== Результат терминала ===',
-                    `Exit code: ${lastRun.exit_code} | Время: ${lastRun.duration_ms} мс | Среда: ${lastRun.php_version}`,
-                    '',
-                    '--- stdout ---',
-                    lastRun.stdout !== '' ? lastRun.stdout : '(пустой вывод)',
-                ];
-                if (lastRun.stderr !== '') {
-                    lines.push('', '--- stderr ---', lastRun.stderr);
-                }
-                copyText(lines.join('\n'), copyAllBtn);
+            copyShareUrlBtn.addEventListener('click', () => {
+                if (!lastShareUrl) return;
+                copyText(lastShareUrl, copyShareUrlBtn);
             });
 
             function updateCounter() {
@@ -254,14 +233,14 @@ echo "PHP version: " . PHP_VERSION . "\n";</textarea>
                         return;
                     }
 
-                    lastRun = {
-                        code: codeInput.value,
-                        stdout: data.stdout ?? '',
-                        stderr: data.stderr ?? '',
-                        exit_code: data.exit_code,
-                        duration_ms: data.duration_ms,
-                        php_version: data.php_version,
-                    };
+                    lastShareUrl = data.share_url || '';
+                    if (lastShareUrl) {
+                        shareUrlLink.href = lastShareUrl;
+                        shareUrlLink.textContent = lastShareUrl;
+                        shareBar.classList.remove('hidden');
+                    } else {
+                        shareBar.classList.add('hidden');
+                    }
 
                     resultPlaceholder.classList.add('hidden');
                     resultOutput.classList.remove('hidden');

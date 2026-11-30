@@ -37,6 +37,7 @@ class ConsoleController extends Controller
 
         return response()->json([
             'id' => $history->id,
+            'share_url' => route('console.share', $history->share_token),
             'stdout' => $history->stdout ?? '',
             'stderr' => $history->stderr ?? '',
             'exit_code' => $history->exit_code,
@@ -44,6 +45,15 @@ class ConsoleController extends Controller
             'timed_out' => $history->timed_out,
             'php_version' => $history->php_version,
             'created_at' => $history->created_at?->toIso8601String(),
+        ]);
+    }
+
+    public function share(string $shareToken): View
+    {
+        $history = ExecutionHistory::where('share_token', $shareToken)->firstOrFail();
+
+        return view('console.share', [
+            'history' => $history,
         ]);
     }
 

@@ -12,6 +12,26 @@
 
     <div class="py-8">
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
+            <!-- Public Share Link -->
+            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-indigo-700 shrink-0">Публичная ссылка:</span>
+                    <a
+                        href="{{ route('console.share', $history->share_token) }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="font-mono text-xs text-indigo-700 hover:text-indigo-900 underline truncate"
+                    >{{ route('console.share', $history->share_token) }}</a>
+                </div>
+                <button
+                    id="show-copy-url-btn"
+                    type="button"
+                    class="inline-flex items-center px-3 py-1.5 bg-indigo-600 text-white rounded-md text-xs font-medium hover:bg-indigo-700 transition shrink-0"
+                >
+                    Скопировать ссылку
+                </button>
+            </div>
+
             <!-- Metadata -->
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
                 <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 text-sm">
@@ -89,6 +109,7 @@
 
     <script>
         (function () {
+            const shareUrl = @json(route('console.share', $history->share_token));
             const codeText = @json($history->code);
             const stdoutText = @json($history->stdout ?? '');
             const stderrText = @json($history->stderr ?? '');
@@ -119,6 +140,10 @@
                     setTimeout(() => btn.textContent = original, 1500);
                 }
             }
+
+            document.getElementById('show-copy-url-btn').addEventListener('click', function () {
+                copyText(shareUrl, this);
+            });
 
             document.getElementById('show-copy-code-btn').addEventListener('click', function () {
                 copyText(codeText, this);

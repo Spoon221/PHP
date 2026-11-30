@@ -4,6 +4,8 @@ use App\Http\Controllers\ConsoleController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/share/{shareToken}', [ConsoleController::class, 'share'])->name('console.share');
+
 Route::middleware('auth')->group(function () {
     Route::get('/', [ConsoleController::class, 'index'])->name('console.index');
     Route::post('/execute', [ConsoleController::class, 'execute'])
