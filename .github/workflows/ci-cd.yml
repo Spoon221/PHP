@@ -1,0 +1,96 @@
+name: CI and production deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: php-console-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea # v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, xml, curl, sqlite3, pdo_sqlite, zip, intl
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build frontend
+        run: npm run build
+      - name: Test application
+        run: |
+          cp .env.example .env
+          php artisan key:generate --no-interaction
+          composer test
+      - name: Prepare production artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          composer install --no-dev --no-interaction --prefer-dist --no-progress --optimize-autoloader
+          tar --exclude='bootstrap/cache/*.php' -czf "$RUNNER_TEMP/application.tar.gz" \
+            app bootstrap config database/migrations database/factories database/seeders \
+            public resources routes vendor artisan composer.json composer.lock
+      - name: Save production artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: application-${{ github.sha }}
+          path: ${{ runner.temp }}/application.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    needs: test-and-build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://php-ipogorenko.178-72-166-157.sslip.io/
+    steps:
+      - name: Download tested application
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: application-${{ github.sha }}
+          path: ${{ runner.temp }}/artifact
+      - name: Configure restricted deployment key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          test -n "$DEPLOY_SSH_KEY" || { echo 'DEPLOY_SSH_KEY is not configured' >&2; exit 1; }
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/php-deploy"
+          chmod 600 "$HOME/.ssh/php-deploy"
+          printf '%s\n' '178.72.166.157 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIdYqAxxJo+YA9Omk+s6Afqyiwlu5uTHs9kdiF1kc+/o' > "$HOME/.ssh/known_hosts"
+      - name: Upload and deploy exact tested commit
+        env:
+          REVISION: ${{ github.sha }}
+        run: |
+          options=(-i "$HOME/.ssh/php-deploy" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3)
+          ssh "${options[@]}" phpdeploy@178.72.166.157 "upload $REVISION" < "$RUNNER_TEMP/artifact/application.tar.gz"
+          ssh "${options[@]}" phpdeploy@178.72.166.157 "deploy $REVISION"
+          curl --fail --silent --show-error --retry 3 --retry-all-errors \
+            --max-time 20 https://php-ipogorenko.178-72-166-157.sslip.io/up > /dev/null
+      - name: Remove temporary SSH key
+        if: always()
+        run: rm -f "$HOME/.ssh/php-deploy"
